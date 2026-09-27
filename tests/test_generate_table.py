@@ -52,6 +52,17 @@ def test_build_row_missing_speed_and_cadence():
     assert row['Avg Cadence (steps/min)'] is None
 
 
+def test_build_rows_text_fields():
+    activity = run_activity(description='Tempo 2×3000\n150 Training Load', private_note=' legs heavy \n')
+    for row in (build_run_row(activity, []), build_other_row(activity, [])):
+        assert row['Description'] == 'Tempo 2×3000\n150 Training Load'
+        assert row['Private Note'] == 'legs heavy'
+
+    row = build_run_row(run_activity(description=None, private_note=''), [])
+    assert row['Description'] is None
+    assert row['Private Note'] is None
+
+
 def test_build_row_zones():
     zones = [
         {'type': 'heartrate', 'distribution_buckets': [{'time': t} for t in [10, 20, 30, 40, 50]]},

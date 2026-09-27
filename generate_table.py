@@ -12,12 +12,14 @@ OTHER_NAME = 'strava_other'
 RUN_COLUMNS = [
     'Activity ID', 'Name', 'Start Date (Local)', 'Distance (m)', 'Moving Time (s)',
     'Elevation Gain (m)', 'Pace (min/km)', 'Avg Heart Rate', 'Max Heart Rate', 'Avg Cadence (steps/min)', 'Calories', 'Race'
-] + [f'Heart Rate - Zone {i}' for i in range(1, 6)] + [f'Pace - Zone {i}' for i in range(1, 7)]
+] + [f'Heart Rate - Zone {i}' for i in range(1, 6)] + [f'Pace - Zone {i}' for i in range(1, 7)] + [
+    'Description', 'Private Note'
+]
 
 OTHER_COLUMNS = [
     'Activity ID', 'Name', 'Sport Type', 'Start Date (Local)', 'Distance (m)', 'Moving Time (s)',
     'Elevation Gain (m)', 'Avg Speed (km/h)', 'Avg Heart Rate', 'Max Heart Rate', 'Calories', 'Avg Watts'
-] + [f'Heart Rate - Zone {i}' for i in range(1, 6)]
+] + [f'Heart Rate - Zone {i}' for i in range(1, 6)] + ['Description', 'Private Note']
 
 
 def format_start_date(activity_data):
@@ -25,6 +27,12 @@ def format_start_date(activity_data):
     if not start_date_local:
         return None
     return datetime.fromisoformat(start_date_local).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def add_text_fields(row, activity_data):
+    # Empty strings become empty cells
+    row['Description'] = (activity_data.get('description') or '').strip() or None
+    row['Private Note'] = (activity_data.get('private_note') or '').strip() or None
 
 
 def build_run_row(activity_data, zone_data):
@@ -73,6 +81,7 @@ def build_run_row(activity_data, zone_data):
             for i, bucket in enumerate(zone.get('distribution_buckets', [])[:6], start=1):
                 row[f'Pace - Zone {i}'] = bucket.get('time', 0)
 
+    add_text_fields(row, activity_data)
     return row
 
 
@@ -101,6 +110,7 @@ def build_other_row(activity_data, zone_data):
             for i, bucket in enumerate(zone.get('distribution_buckets', [])[:5], start=1):
                 row[f'Heart Rate - Zone {i}'] = bucket.get('time', 0)
 
+    add_text_fields(row, activity_data)
     return row
 
 

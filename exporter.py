@@ -59,11 +59,11 @@ def save_json(data, filepath):
     with open(filepath, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
 
-def save_activity(activity_data, output_dir="activities"):
+def save_activity(activity_data, output_dir="activities", verb="Saved"):
     activity_id = activity_data["id"]
     filepath = os.path.join(output_dir, f"{activity_id}.json")
     save_json(activity_data, filepath)
-    print(f"Saved activity {activity_id} to {filepath}")
+    print(f"{verb} activity {activity_id} to {filepath}")
 
 def save_zones(zones_data, activity_id, output_dir="zones"):
     filepath = os.path.join(output_dir, f"{activity_id}.json")
@@ -75,6 +75,12 @@ def activity_exists(activity_id, output_dir="activities"):
 
 def zones_exist(activity_id, output_dir="zones"):
     return os.path.exists(os.path.join(output_dir, f"{activity_id}.json"))
+
+def start_timestamp(start_date):
+    """Convert a Strava start_date ("2025-03-15T06:30:00Z") to epoch seconds."""
+    # Strava uses a trailing "Z" for UTC
+    return int(datetime.fromisoformat(start_date.replace("Z", "+00:00")).timestamp())
+
 
 def newest_local_start(activities_dir="activities"):
     """Return the start time (epoch seconds) of the newest downloaded activity, or None."""
@@ -89,11 +95,30 @@ def newest_local_start(activities_dir="activities"):
             start_date = json.load(f).get("start_date")
         if not start_date:
             continue
-        # Strava uses a trailing "Z" for UTC
-        timestamp = int(datetime.fromisoformat(start_date.replace("Z", "+00:00")).timestamp())
+        timestamp = start_timestamp(start_date)
         if newest is None or timestamp > newest:
             newest = timestamp
     return newest
+
+
+def list_after(newest, refresh_since):
+    """Epoch seconds to list activities after, or None to list all.
+
+    Lists from the newest local activity, or from refresh_since if that is
+    earlier, so recent activities can be downloaded again.
+    """
+    if newest is None:
+        return None
+    if refresh_since is None:
+        return newest
+    return min(newest, refresh_since)
+
+
+def should_refresh(activity, refresh_since):
+    """True if an already downloaded activity started at or after refresh_since."""
+    if refresh_since is None or not activity.get("start_date"):
+        return False
+    return start_timestamp(activity["start_date"]) >= refresh_since
 
 
 def main():
@@ -101,6 +126,9 @@ def main():
     parser.add_argument("--all", action="store_true",
                         help="List all activities instead of only those newer than the newest local one. "
                              "Existing files are still skipped, so this only fills gaps.")
+    parser.add_argument("--refresh-days", type=int, default=0, metavar="N",
+                        help="Download details again for activities started in the last N days, "
+                             "to pick up later edits on Strava (private notes, names, descriptions).")
     args = parser.parse_args()
 
     try:
@@ -109,7 +137,8 @@ def main():
         print(f"Error: {e}")
         sys.exit(1)
 
-    after = None if args.all else newest_local_start()
+    refresh_since = int(time.time()) - args.refresh_days * 86400 if args.refresh_days > 0 else None
+    after = None if args.all else list_after(newest_local_start(), refresh_since)
     if after is None:
         print("Listing all activities...")
     else:
@@ -119,7 +148,13 @@ def main():
         activity_id = activity["id"]
 
         # Download and save full activity details
-        if activity_exists(activity_id):
+        if activity_exists(activity_id) and should_refresh(activity, refresh_since):
+            try:
+                detail = fetch_activity_detail(activity_id, token)
+                save_activity(detail, verb="Refreshed")
+            except requests.HTTPError as e:
+                print(f"Failed to refresh activity {activity_id}: {e}")
+        elif activity_exists(activity_id):
             print(f"Skipping existing activity {activity_id}")
         else:
             try:

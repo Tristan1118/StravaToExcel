@@ -59,7 +59,13 @@ uv run exporter.py --all
 
 Strava allows 1,000 read requests per day and the exporter needs two per activity (details and zones), so a first run over a large history (roughly 500+ activities) stops when the daily limit is reached. The newest activities are downloaded first. Continue the next day (the limit resets at midnight UTC) with `uv run exporter.py --all`; without `--all`, only activities newer than the ones already downloaded would be listed.
 
-Edits to activities that were already downloaded (renames, marking a run as a race) are not picked up. Delete the activity's file in `activities/` and run `uv run exporter.py --all` to download it again.
+Edits to activities that were already downloaded (renames, private notes, descriptions, marking a run as a race) are not picked up by default. To download recent activities again, pass `--refresh-days N`. This re-fetches the details of every activity that started in the last N days, at one extra request per activity. Zones are not downloaded again.
+
+```
+uv run exporter.py --refresh-days 7
+```
+
+For older activities, delete the activity's file in `activities/` and run `uv run exporter.py --all` to download it again.
 
 ## 4. Generate the tables
 
@@ -71,6 +77,8 @@ This writes two tables to `output/` as CSV and Excel, overwriting the previous f
 
 - `strava_runs.csv` / `.xlsx`: activities with sport type `Run`, including pace, cadence, race flag, and heart rate and pace zones.
 - `strava_other.csv` / `.xlsx`: all other activity types (rides, hikes, swims, weight training, ...) with a `Sport Type` column, average speed in km/h, average watts, and heart rate zones. Fields that don't apply to an activity, such as distance for weight training, are left empty.
+
+Both tables end with the activity's `Description` and `Private Note` (only visible to you on Strava; requires the `activity:read_all` scope).
 
 Both tables are sorted by start date. The CSV files are UTF-8 with a BOM so that Excel shows special characters in activity names correctly. When reading them with Python's `csv` module, open them with `encoding='utf-8-sig'` (pandas handles this automatically).
 
